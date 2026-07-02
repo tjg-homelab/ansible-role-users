@@ -1,0 +1,81 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Determine the admin group for this OS family
+      ansible.builtin.set_fact:
+        expected_admin_group: >-
+          {{ 'wheel' if ansible_facts['os_family'] | lower == 'redhat' else 'sudo' }}
+
+    - name: Stat managed home directories
+      ansible.builtin.stat:
+        path: "/home/{{ item }}"
+      loop:
+        - deployer
+        - appuser
+        - svc
+      register: users_home_dirs
+
+    - name: Assert all managed users have home directories
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isdir
+        fail_msg: "Home directory missing for a managed user"
+      loop: "{{ users_home_dirs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Stat deployer .ssh directory
+      ansible.builtin.stat:
+        path: /home/deployer/.ssh
+      register: deployer_ssh
+
+    - name: Assert deployer .ssh directory is 0700 and owned correctly
+      ansible.builtin.assert:
+        that:
+          - deployer_ssh.stat.exists
+          - deployer_ssh.stat.isdir
+          - deployer_ssh.stat.mode == "0700"
+          - deployer_ssh.stat.pw_name == "deployer"
+
+    - name: Stat svc .ssh directory (keyless user)
+      ansible.builtin.stat:
+        path: /home/svc/.ssh
+      register: svc_ssh
+
+    - name: Assert no .ssh directory was created for the keyless user
+      ansible.builtin.assert:
+        that:
+          - not svc_ssh.stat.exists
+        fail_msg: "A .ssh directory was created for a user with no ssh_keys"
+
+    - name: Slurp authorized_keys for keyed users
+      ansible.builtin.slurp:
+        src: "/home/{{ item }}/.ssh/authorized_keys"
+      loop:
+        - deployer
+        - appuser
+      register: authorized_keys
+
+    - name: Assert each user's key was installed
+      ansible.builtin.assert:
+        that:
+          - "(item.item + '@molecule') in (item.content | b64decode)"
+        fail_msg: "authorized_keys does not contain the expected key"
+      loop: "{{ authorized_keys.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the admin group membership
+      ansible.builtin.getent:
+        database: group
+        key: "{{ expected_admin_group }}"
+
+    - name: Assert deployer is in the admin group and appuser is not
+      ansible.builtin.assert:
+        that:
+          - "'deployer' in ansible_facts.getent_group[expected_admin_group][2].split(',')"
+          - "'appuser' not in ansible_facts.getent_group[expected_admin_group][2].split(',')"
+        fail_msg: "Admin-group membership is incorrect"

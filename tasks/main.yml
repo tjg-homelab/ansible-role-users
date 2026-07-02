@@ -1,0 +1,56 @@
+---
+- name: Determine the admin group for this OS family
+  ansible.builtin.set_fact:
+    users_admin_group: >-
+      {{ users_admin_group_redhat
+         if ansible_facts['os_family'] | lower == 'redhat'
+         else users_admin_group_debian }}
+
+- name: Ensure the admin group exists
+  become: true
+  ansible.builtin.group:
+    name: "{{ users_admin_group }}"
+    state: present
+  when: (users_list | map(attribute='admin', default=false) | select | list | length) > 0
+
+- name: Manage user accounts
+  become: true
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: "{{ item.state | default('present') }}"
+    shell: "{{ item.shell | default(users_default_shell) }}"
+    groups: "{{ ([users_admin_group] if (item.admin | default(false)) else []) + (item.groups | default([])) }}"
+    append: true
+    remove: "{{ (item.state | default('present')) == 'absent' }}"
+  loop: "{{ users_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Ensure .ssh directory for users with keys
+  become: true
+  ansible.builtin.file:
+    path: "/home/{{ item.name }}/.ssh"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: '0700'
+    state: directory
+  loop: "{{ users_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - (item.state | default('present')) == 'present'
+    - (item.ssh_keys | default([]) | length) > 0
+
+- name: Install authorized keys
+  become: true
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    state: present
+    key: "{{ item.ssh_keys | join('\n') }}"
+    exclusive: "{{ users_authorized_keys_exclusive | bool }}"
+  loop: "{{ users_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - (item.state | default('present')) == 'present'
+    - (item.ssh_keys | default([]) | length) > 0

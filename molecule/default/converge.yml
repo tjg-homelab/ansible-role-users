@@ -1,0 +1,20 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    users_list:
+      # Admin user with a key — should land in sudo (Debian) / wheel (RedHat).
+      - name: deployer
+        admin: true
+        ssh_keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnD1lY+3sDsiVipp5PcyHS7CiHCrI88Y00wtsZ7M3ld deployer@molecule"
+      # Non-admin user with a key — must NOT be in the admin group.
+      - name: appuser
+        ssh_keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDTc7Kvr1JrKxWLxyETPFcHQ5MwULY+8LA8XpLkdNzRv appuser@molecule"
+      # Keyless service account — no .ssh dir expected.
+      - name: svc
+        shell: /usr/sbin/nologin
+  roles:
+    - role: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"

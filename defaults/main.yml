@@ -1,0 +1,26 @@
+---
+# defaults file for users
+
+# List of user accounts to manage. Ship empty so real users/keys come from your
+# inventory (never commit keys to the role). Each entry:
+#
+#   - name: deployer          # required — the login name
+#     state: present          # optional — present (default) or absent
+#     admin: true             # optional — add to the OS admin group (sudo/wheel)
+#     shell: /bin/bash        # optional — defaults to users_default_shell
+#     groups: [docker]        # optional — extra supplementary groups (appended)
+#     ssh_keys:               # optional — authorized public keys for this user
+#       - "ssh-ed25519 AAAA... deployer@laptop"
+#
+users_list: []
+
+# Default login shell for managed users.
+users_default_shell: /bin/bash
+
+# OS admin group a user joins when `admin: true`.
+users_admin_group_debian: sudo
+users_admin_group_redhat: wheel
+
+# When true, authorized_keys is managed exclusively: keys not listed for a user
+# are removed. Leave false to add the managed keys without pruning others.
+users_authorized_keys_exclusive: false
